@@ -11,7 +11,7 @@ import { useToast } from '../../components/shared/Toast';
 import AppShell from '../../components/shared/AppShell';
 import TaskKanban from '../../components/kanban/TaskKanban';
 import OnboardingBoard from '../../components/commercial/OnboardingBoard';
-import { SECTORS, TASK_PRIORITIES, ENTREGA_SECTORS, naCarteira } from '../../lib/firebase';
+import { SECTORS, TASK_PRIORITIES, ENTREGA_SECTORS, naCarteira, aceitaIndicacao } from '../../lib/firebase';
 import EntregasSetor from '../../components/entregas/EntregasSetor';
 import { vagasAbertas } from '../../lib/responsaveis';
 import { acoesDeEntregas } from '../../components/entregas/acoes';
@@ -144,10 +144,11 @@ export default function GenericSectorDashboard({ sectorId }) {
   // A call de onboarding pode ser marcada com o staffing ainda aberto,
   // então as duas condições valem ao mesmo tempo para o mesmo cliente.
   const onboardingCount = clients.filter(c => {
-    const liderPendente = c.stage === 'staffing' && (
-      user?.isAdmin
-      || (c.staffing?.sectors || []).some(sid => lidero.includes(sid) && !(Array.isArray(c.responsibles?.[sid]) ? c.responsibles[sid].length : !!c.responsibles?.[sid]))
-    );
+    // Kick Off também conta: a primeira indicação já está liberada
+    // nele. Exige setor vazio até para o admin — no Kick Off há cliente
+    // com o quadro inteiro já preenchido (ex.: só TikTok Shop).
+    const liderPendente = aceitaIndicacao(c)
+      && (c.staffing?.sectors || []).some(sid => (user?.isAdmin || lidero.includes(sid)) && !(Array.isArray(c.responsibles?.[sid]) ? c.responsibles[sid].length : !!c.responsibles?.[sid]));
     const agendadoMeu = c.active !== false && c.kickoff?.pending && (user?.isAdmin || souResp(c));
     // Cliente da base que ficou sem ninguém num setor que eu lidero.
     const vagaMinha = vagasAbertas(c).some(v => user?.isAdmin || lidero.includes(v.sector));

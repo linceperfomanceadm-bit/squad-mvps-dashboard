@@ -172,6 +172,20 @@ export const stageOf = (c) => {
 export const isStaffing = (c) => stageOf(c) === 'staffing';
 
 /*
+ * Cliente que já aceita a PRIMEIRA indicação dos líderes.
+ *
+ * Desde nov/2026 os líderes indicam o time já no Kick Off, sem esperar
+ * a call acontecer — antes a indicação só abria no staffing, e o
+ * cliente ficava com setor "aguardando o líder" sem ninguém conseguir
+ * agir. O estágio continua o mesmo: quem leva ao staffing é o Kick Off
+ * realizado, e quem fecha o quadro é o staffing (ver useClients).
+ */
+export const aceitaIndicacao = (c) => {
+  const st = stageOf(c);
+  return st === 'kickoff' || st === 'staffing';
+};
+
+/*
  * Call de onboarding agendada e ainda não realizada.
  *
  * Com o staffing correndo em paralelo, a call pode ser marcada com o

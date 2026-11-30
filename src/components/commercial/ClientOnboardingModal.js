@@ -21,7 +21,7 @@ const asArray = (v) => (Array.isArray(v) ? v : v ? [v] : []);
  *
  *   onScheduleKickoff / onCancelKickoff / onConfirmKickoffCall
  *     → CS e admin, no estágio de Kick Off. Não depende de
- *       responsáveis — eles só são indicados depois do Kick Off.
+ *       responsáveis — os líderes podem indicar antes ou depois.
  *
  *   onSchedule / onReschedule / onConfirm
  *     → CS e admin, depois do Kick Off realizado. Agendar não depende

@@ -353,7 +353,7 @@ export function montarClienteNovo(f, { admin, anexoContrato, me }) {
   const callVazia = { pending: false, at: null, meetLink: '', scheduledBy: null, scheduledAt: null, confirmedAt: null, confirmedBy: null };
 
   // CS: a CS entra definida, e também quem ela escolheu nos setores sem
-  // líder (TikTok Shop); os líderes indicam o resto depois do Kick Off.
+  // líder (TikTok Shop); os líderes indicam o resto (já no Kick Off).
   // Admin: o quadro inteiro já vem preenchido.
   const diretos = admin ? {} : Object.fromEntries(
     diretosDoForm(f).map(sid => [sid, asArray(f.responsibles?.[sid])]).filter(([, v]) => v.length)

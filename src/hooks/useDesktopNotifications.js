@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { SECTORS, STAFFING_ALERT_DAYS, stageOf, contractState } from '../lib/firebase';
+import { SECTORS, STAFFING_ALERT_DAYS, contractState, aceitaIndicacao } from '../lib/firebase';
 import { vagasAbertas } from '../lib/responsaveis';
 
 /*
@@ -313,7 +313,8 @@ export function useDesktopNotifications({ tasks = [], requests = [], clients = [
         );
       }
 
-      if (stageOf(c) !== 'staffing') return;
+      // Kick Off entra: a primeira indicação já está liberada nele.
+      if (!aceitaIndicacao(c)) return;
       const startedAt = c.staffing?.startedAt;
       if (!startedAt) return;
       const dias = Math.floor((Date.now() - new Date(startedAt).getTime()) / 86400000);

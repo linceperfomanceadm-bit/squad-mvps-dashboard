@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useClients } from '../../hooks/useClients';
 import { useCollaborators } from '../../hooks/useCollaborators';
 import { useToast } from '../shared/Toast';
-import { SECTORS, STAFFING_ALERT_DAYS, stageOf, CLIENT_STAGES, onboardingAgendado, temTiktokShop } from '../../lib/firebase';
+import { SECTORS, STAFFING_ALERT_DAYS, stageOf, CLIENT_STAGES, onboardingAgendado, temTiktokShop, aceitaIndicacao } from '../../lib/firebase';
 import { SeloTiktokShop } from '../shared/ui';
 import { vagasAbertas } from '../../lib/responsaveis';
 import StaffingModal from './StaffingModal';
@@ -40,9 +40,10 @@ function LogoTiktok({ client }) {
  *     indica outra pessoa ou dispensa a vaga (serviço encerrado).
  *
  *  1. "Aguardando sua indicação" — aparece para quem LIDERA algum
- *     setor (`leaderOf`) e para o admin. Lista os clientes em staffing
- *     que ainda não têm responsável no setor dessa pessoa. É aqui que
- *     o quadro é fechado e o cliente entra na base.
+ *     setor (`leaderOf`) e para o admin. Lista os clientes em Kick Off
+ *     ou staffing que ainda não têm responsável no setor dessa pessoa
+ *     (`aceitaIndicacao`). É aqui que o quadro é fechado e o cliente
+ *     entra na base.
  *
  *  1b. "Suas indicações" — clientes ainda em fluxo em que o setor
  *     dessa pessoa JÁ tem responsável. Serve para trocar quem pega o
@@ -93,11 +94,11 @@ export default function OnboardingBoard({ sectorId, isAdminView = false }) {
       .sort((a, b) => (a.client.name || '').localeCompare(b.client.name || '', 'pt-BR'));
   }, [clients, mySectors]);
 
-  // 1. Clientes em staffing esperando algum setor meu.
+  // 1. Clientes em Kick Off ou staffing esperando algum setor meu.
   const aguardando = useMemo(() => {
     if (!mySectors.length) return [];
     return clients
-      .filter(c => stageOf(c) === 'staffing')
+      .filter(aceitaIndicacao)
       .map(c => ({ client: c, pendentes: pendingSectorsOf(c).filter(s => mySectors.includes(s)) }))
       .filter(x => x.pendentes.length > 0)
       .sort((a, b) => new Date(a.client.staffing?.startedAt || 0) - new Date(b.client.staffing?.startedAt || 0));
@@ -522,6 +523,11 @@ function StaffingCard({ client, pendentes, todosPendentes, onOpen }) {
       <LogoTiktok client={client} />
 
       {contrato.contactName && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>👤 {contrato.contactName}</p>}
+      {/* Indicação liberada já no Kick Off: o aviso só situa o líder
+          de que a call com o cliente ainda não aconteceu. */}
+      {stageOf(client) === 'kickoff' && (
+        <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>Kick Off ainda não realizado</p>
+      )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
         {pendentes.map(sid => (

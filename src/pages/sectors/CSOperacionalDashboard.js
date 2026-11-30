@@ -291,7 +291,7 @@ export default function CSOperacionalDashboard() {
     if (r.success) {
       toast(r.fechou
         ? `Kick Off de ${c.name} concluído! O quadro já está completo — agende a call de onboarding.`
-        : `Kick Off de ${c.name} concluído! Os líderes já podem indicar o time. 🚀`);
+        : `Kick Off de ${c.name} concluído! Agora é agendar a call de onboarding. 🚀`);
     }
     else toast(r.error, 'e');
     return r;
@@ -372,7 +372,7 @@ export default function CSOperacionalDashboard() {
                 : (
                   <Bloco
                     title="Aguardando Kick Off"
-                    sub="Recém-cadastrados. Agende a call e marque quando ela acontecer — aí os líderes já podem indicar o time."
+                    sub="Recém-cadastrados. Agende a call e marque quando ela acontecer. Os líderes já podem indicar o time desde o cadastro."
                     color={KICKOFF_COLOR}
                   >
                     <div style={GRID}>

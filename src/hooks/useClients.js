@@ -858,6 +858,8 @@ export function useClients() {
         responsibles: { ...(client.responsibles || {}), [sector]: lista },
       };
       const aindaFalta = pendingSectorsOf(simulado);
+      // Indicação feita no Kick Off não fecha o quadro aqui: o cliente
+      // continua esperando a call, e quem fecha é o `confirmKickoffCall`.
       const fechou = aindaFalta.length === 0 && client.stage === 'staffing';
 
       // Quadro completo: avança para o onboarding (preservando a call
@@ -915,10 +917,11 @@ export function useClients() {
   };
 
   // Kick Off realizado: abre o staffing e, junto, libera a CS para
-  // agendar a call de onboarding. Os líderes de cada setor indicam
-  // quem fica com o cliente (o TikTok Shop, sem líder, a CS já indicou
-  // no cadastro). Se não falta ninguém — cliente só de TikTok Shop com
-  // a pessoa escolhida —, o quadro fecha aqui mesmo e o cliente vai
+  // agendar a call de onboarding. Os líderes indicam quem fica com o
+  // cliente desde o Kick Off (`aceitaIndicacao`); o TikTok Shop, sem
+  // líder, a CS já indicou no cadastro. Se não falta ninguém — os
+  // líderes indicaram tudo durante o Kick Off, ou cliente só de TikTok
+  // Shop com a pessoa escolhida —, o quadro fecha aqui mesmo e o cliente vai
   // direto para o onboarding, sem passar um instante "aguardando
   // líderes" que não existem.
   const confirmKickoffCall = async (clientId, byName) => {

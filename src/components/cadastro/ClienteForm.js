@@ -470,7 +470,7 @@ export default function ClienteForm({
                   titulo="SETORES ENVOLVIDOS *"
                   hint={admin
                     ? 'Cada setor marcado precisa de um responsável na aba Equipe. Sugerimos pelos serviços, mas confira: SEO, Consultoria e Outro não têm setor fixo.'
-                    : 'O líder de cada setor marcado indica o responsável depois do Kick Off. Sugerimos pelos serviços, mas confira: SEO, Consultoria e Outro não têm setor fixo.'}
+                    : 'O líder de cada setor marcado indica o responsável — já pode indicar durante o Kick Off. Sugerimos pelos serviços, mas confira: SEO, Consultoria e Outro não têm setor fixo.'}
                 >
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {SETORES_ENVOLVIDOS.map(s => (
