@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { Search } from 'lucide-react';
 import { SECTORS } from '../../lib/firebase';
 import { entregadoresDe } from '../../hooks/useTasks';
-import { isTaskOnTime } from '../../lib/taskTime';
+import { isTaskOnTime, businessMsBetween, formatBusinessDuration } from '../../lib/taskTime';
+import { Tag } from '../shared/ui';
 
 /*
  * RELATÓRIOS — versão "vidro".
@@ -121,6 +123,103 @@ const AreaTip = ({ active, payload, label }) => {
     </div>
   );
 };
+
+// ── lista das tasks entregues no período ──────────────────────
+// Os números do topo dizem quanto; esta lista diz o quê. Mesmo recorte
+// dos anéis (concluídas no período, com os filtros de setor e pessoa),
+// mais recentes primeiro. O tempo é útil (motor de horário comercial),
+// por isso pode diferir do "Tempo de produção", que é corrido.
+const fmtQuando = (dt) => {
+  const c = toDate(dt);
+  if (!c) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(c.getDate())}/${p(c.getMonth() + 1)} ${p(c.getHours())}:${p(c.getMinutes())}`;
+};
+const sem = (txt) => (txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function TasksEntregues({ tasks }) {
+  const [busca, setBusca] = useState('');
+  const linhas = useMemo(() => {
+    const q = sem(busca.trim());
+    return tasks
+      .filter(t => !q || sem(`${t.name} ${t.clientName} ${entregadoresDe(t).join(' ')}`).includes(q))
+      .sort((a, b) => (toDate(b.completedAt) || 0) - (toDate(a.completedAt) || 0));
+  }, [tasks, busca]);
+
+  return (
+    <Glass
+      title="Tasks entregues no período"
+      sub={`${tasks.length} entrega${tasks.length === 1 ? '' : 's'} · mais recentes primeiro`}
+      style={{ marginBottom: 14 }}
+      right={tasks.length > 0 && (
+        <label style={S.busca}>
+          <Search size={13} style={{ color: 'var(--dim)', flexShrink: 0 }} />
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar task, cliente ou pessoa" style={S.buscaInput} />
+        </label>
+      )}
+    >
+      {tasks.length === 0
+        ? <p style={S.vazio}>Nenhuma entrega no período.</p>
+        : linhas.length === 0
+          ? <p style={S.vazio}>Nada encontrado para essa busca.</p>
+          : (
+            <div style={S.listaWrap}>
+              <table style={S.tabela}>
+                <colgroup>
+                  <col /><col style={{ width: 170 }} /><col style={{ width: 120 }} /><col style={{ width: 96 }} />
+                  <col style={{ width: 88 }} /><col style={{ width: 96 }} /><col style={{ width: 108 }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    {['Task', 'Entregue por', 'Setor', 'Concluída', 'Tempo útil', 'Prazo', 'Aprovação'].map((h, i) => (
+                      <th key={h} style={{ ...S.th, textAlign: i >= 3 && i <= 4 ? 'right' : 'left' }}>{h.toUpperCase()}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {linhas.map(t => {
+                    const setorId = t.deliveredBySector || t.responsibleSector;
+                    const setorInfo = SECTORS[setorId];
+                    const quem = entregadoresDe(t);
+                    const tempo = businessMsBetween(t.startedAt, t.completedAt);
+                    const ajustes = Number(t.reworkCount) || 0;
+                    return (
+                      <tr key={t.id}>
+                        <td style={S.td}>
+                          <div style={S.nome} title={t.name}>{t.name || 'Sem título'}</div>
+                          <div style={S.cliente} title={t.clientName}>{t.clientName || '—'}</div>
+                        </td>
+                        <td style={{ ...S.td, color: 'var(--text)' }}>
+                          <div style={S.corta} title={quem.join(', ')}>{quem.length ? quem.join(', ') : '—'}</div>
+                        </td>
+                        <td style={S.td}>
+                          <span style={{ ...S.corta, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--muted)' }}>
+                            <i style={{ width: 6, height: 6, borderRadius: 99, flexShrink: 0, background: setorInfo?.color || 'var(--dim)' }} />
+                            {setorInfo?.label || setorId || '—'}
+                          </span>
+                        </td>
+                        <td style={{ ...S.td, ...S.mono, color: 'var(--text)' }}>{fmtQuando(t.completedAt)}</td>
+                        <td style={{ ...S.td, ...S.mono, color: 'var(--muted)' }}>{t.startedAt ? formatBusinessDuration(tempo) : '—'}</td>
+                        <td style={S.td}>
+                          {t.deadline
+                            ? (isTaskOnTime(t) ? <Tag tone="good">No prazo</Tag> : <Tag tone="bad">Atrasou</Tag>)
+                            : <Tag>Sem prazo</Tag>}
+                        </td>
+                        <td style={S.td}>
+                          {ajustes > 0
+                            ? <Tag tone="purple">{ajustes} ajuste{ajustes === 1 ? '' : 's'}</Tag>
+                            : <Tag tone="good">De primeira</Tag>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+    </Glass>
+  );
+}
 
 const PERIODOS = [
   ['mes', 'Este mês'], ['mes-1', 'Mês passado'], ['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['tudo', 'Tudo'], ['custom', 'Período…'],
@@ -262,7 +361,7 @@ export default function AdminCharts({ clients, tasks = [], inicioJanela = null, 
     const redoRows = Object.entries(redo).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, 8);
 
     return {
-      total: noPeriodo.length, dePrimeira, aprov: pct(dePrimeira, noPeriodo.length),
+      noPeriodo, total: noPeriodo.length, dePrimeira, aprov: pct(dePrimeira, noPeriodo.length),
       prazo: pct(noPrazo, comPrazo.length), comPrazo: comPrazo.length,
       media, semana, ateHoje, demandaRows, colabRows, redoRows, tempoRows,
       abertas: tudoFiltrado.filter(t => t.status !== 'done').length,
@@ -352,6 +451,9 @@ export default function AdminCharts({ clients, tasks = [], inicioJanela = null, 
             </div>
           </Glass>
         </div>
+
+        {/* ── lista: o que foi entregue no período ── */}
+        <TasksEntregues tasks={d.noPeriodo} />
 
         {/* ── linha 2: área do mês + demanda ── */}
         <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 14, marginBottom: 14 }}>
@@ -446,3 +548,17 @@ export default function AdminCharts({ clients, tasks = [], inicioJanela = null, 
     </div>
   );
 }
+
+const S = {
+  busca: { display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', borderRadius: 99, background: 'var(--bg3)', border: '1px solid var(--border-h)', width: 240 },
+  buscaInput: { flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 12, color: 'var(--text)', fontFamily: 'var(--f)' },
+  vazio: { fontSize: 12.5, color: 'var(--muted)', padding: '20px 0', textAlign: 'center' },
+  listaWrap: { maxHeight: 360, overflow: 'auto', margin: '0 -4px' },
+  tabela: { width: '100%', minWidth: 820, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 12.5 },
+  th: { position: 'sticky', top: 0, zIndex: 1, background: 'var(--bg2)', fontFamily: 'var(--fm)', fontSize: 10, letterSpacing: '.1em', color: 'var(--muted)', fontWeight: 500, padding: '6px 10px 10px', borderBottom: '1px solid var(--border)' },
+  td: { padding: '9px 10px', borderBottom: '1px solid var(--border)', verticalAlign: 'middle' },
+  mono: { fontFamily: 'var(--fm)', fontSize: 11.5, textAlign: 'right', whiteSpace: 'nowrap' },
+  nome: { color: 'var(--text)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  cliente: { fontSize: 11, color: 'var(--muted)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  corta: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+};
