@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect, useLayoutEffect } from 'react';
 import { Plus, X, RefreshCw } from 'lucide-react';
-import { TASK_COLUMNS, TASK_PRIORITIES } from '../../lib/firebase';
+import { TASK_COLUMNS, TASK_PRIORITIES, SECTORS } from '../../lib/firebase';
 import { saveTaskOrder } from '../../hooks/useTasks';
 import { taskCreatedAt } from '../../lib/taskTime';
 import TaskCard from './TaskCard';
@@ -47,6 +47,25 @@ const byDeadline = (dir) => (a, b) => {
   if (!b.deadline) return -1;
   if (a.deadline === b.deadline) return createdMs(a) - createdMs(b);
   return a.deadline < b.deadline ? -dir : dir;
+};
+
+// Setor da task = setor de quem EXECUTA. Não dá para ler só o
+// responsibleSector: quando a task vai para aprovação (e depois de
+// concluída) ele passa a ser o setor do aprovador, e a task "pularia"
+// para o setor de quem pediu. Nessas fases vale deliveredBySector, que
+// guarda quem entregou. Em produção, uma task pode ter responsáveis de
+// mais de um setor (responsibleSectors) — aparece em todos eles.
+// Task antiga sem nenhum desses campos cai em "Sem setor".
+const SEM_SETOR = '__none__';
+const setoresDaTask = (t) => {
+  if (t.status === 'approval' || t.status === 'done') {
+    const s = t.deliveredBySector || t.responsibleSector;
+    return s ? [s] : [];
+  }
+  const lista = Array.isArray(t.responsibleSectors) && t.responsibleSectors.length
+    ? t.responsibleSectors
+    : [t.responsibleSector];
+  return [...new Set(lista.filter(Boolean))];
 };
 
 const sortKey = (userName) => `kanban-sort:${userName || 'anon'}`;
@@ -119,6 +138,7 @@ export default function TaskKanban({
   const [dropSlot, setDropSlot] = useState(null);
   const [clientFilter, setClientFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [sectorFilter, setSectorFilter] = useState('');
   const [scope, setScope] = useState('mine');
   const [sortMode, setSortMode] = useState(() => readSort(currentUser));
   const dragTask = useRef(null);
@@ -179,7 +199,14 @@ export default function TaskKanban({
     return t.clientId === clientFilter;
   };
 
-  const visibleTasks = baseTasks.filter(t => matchClient(t) && matchDate(t));
+  const matchSector = (t) => {
+    if (!sectorFilter) return true;
+    const setores = setoresDaTask(t);
+    if (sectorFilter === SEM_SETOR) return setores.length === 0;
+    return setores.includes(sectorFilter);
+  };
+
+  const visibleTasks = baseTasks.filter(t => matchClient(t) && matchDate(t) && matchSector(t));
 
   // Lista de clientes montada a partir das tasks que o usuário já vê —
   // mostrar a carteira inteira da agência aqui só criaria um dropdown
@@ -198,6 +225,27 @@ export default function TaskKanban({
     return lista;
   }, [baseTasks]);
 
+  // Setores montados a partir das tasks que o usuário já vê — quem cria
+  // task para vários setores enxerga só os setores para os quais já
+  // pediu (ou de quem recebeu), não a lista inteira da agência.
+  const sectorOptions = useMemo(() => {
+    const mapa = new Map();
+    let semSetor = 0;
+    baseTasks.forEach(t => {
+      const setores = setoresDaTask(t);
+      if (!setores.length) { semSetor += 1; return; }
+      setores.forEach(id => mapa.set(id, (mapa.get(id) || 0) + 1));
+    });
+    const lista = Array.from(mapa.entries())
+      .map(([id, count]) => ({ id, name: SECTORS[id]?.label || id, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    if (semSetor) lista.push({ id: SEM_SETOR, name: 'Sem setor', count: semSetor });
+    return lista;
+  }, [baseTasks]);
+  // O admin já tem o filtro de setor dele (filtrosExtras). Com um setor
+  // só nas tasks, o filtro não teria o que separar.
+  const mostraFiltroSetor = !isAdmin && (sectorOptions.length > 1 || Boolean(sectorFilter));
+
   const dateCounts = useMemo(() => {
     const c = {};
     DATE_FILTERS.forEach(f => { c[f.id] = 0; });
@@ -212,8 +260,8 @@ export default function TaskKanban({
     return c;
   }, [baseTasks, hoje, amanha, fimSemana]);
 
-  const filtroAtivo = Boolean(clientFilter || dateFilter);
-  const limparFiltros = () => { setClientFilter(''); setDateFilter(''); };
+  const filtroAtivo = Boolean(clientFilter || dateFilter || sectorFilter);
+  const limparFiltros = () => { setClientFilter(''); setDateFilter(''); setSectorFilter(''); };
 
   // Concluídas: só as do mês corrente. O histórico inteiro continua no
   // Firestore e nos Relatórios; aqui ele só empurrava a coluna para
@@ -408,7 +456,7 @@ export default function TaskKanban({
               ].map(o => (
                 <button
                   key={o.id}
-                  onClick={() => { setScope(o.id); setClientFilter(''); }}
+                  onClick={() => { setScope(o.id); setClientFilter(''); setSectorFilter(''); }}
                   style={{ ...S.escopoBtn, ...(scope === o.id ? S.escopoOn : null) }}
                 >
                   {o.label}
@@ -418,6 +466,20 @@ export default function TaskKanban({
           )}
 
           {filtrosExtras}
+
+          {mostraFiltroSetor && (
+            <select
+              value={sectorFilter}
+              onChange={e => setSectorFilter(e.target.value)}
+              title="Mostra só as tasks de um setor (setor de quem executa)"
+              style={{ ...S.filter, ...(sectorFilter ? S.filterActive : null) }}
+            >
+              <option value="">Todos os setores</option>
+              {sectorOptions.map(o => (
+                <option key={o.id} value={o.id}>{o.name} ({o.count})</option>
+              ))}
+            </select>
+          )}
 
           <select
             value={clientFilter}
